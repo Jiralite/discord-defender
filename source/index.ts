@@ -33,9 +33,10 @@ for (const event of [
 	messageCreate,
 	ready,
 ]) {
+	// oxlint-disable-next-line typescript/no-misused-promises -- AsyncEventEmitter captures rejected listener promises and emits an error event.
 	client.on(event.name, event.fire);
 }
 
 client.on("error", (error) => pino.error(error));
 
-void gateway.connect();
+await gateway.connect({ gatewayInformation: await client.api.gateway.getBot() });

@@ -163,13 +163,15 @@ async function fetchBytes(
 }
 
 function drainFingerprintFetchQueue() {
-	while (
-		activeFingerprintFetches < ATTACHMENT_FINGERPRINT_CONCURRENCY &&
-		queuedFingerprintFetches.length > 0
-	) {
+	while (activeFingerprintFetches < ATTACHMENT_FINGERPRINT_CONCURRENCY) {
 		const run = queuedFingerprintFetches.shift();
 
-		run?.();
+		if (!run) {
+			return;
+		}
+
+		activeFingerprintFetches += 1;
+		run();
 	}
 }
 
@@ -179,8 +181,6 @@ async function queueFingerprintFetch(
 ) {
 	return new Promise<Uint8Array>((resolve, reject) => {
 		queuedFingerprintFetches.push(() => {
-			activeFingerprintFetches += 1;
-
 			void fetchBytes(url, options)
 				.then(resolve, reject)
 				.finally(() => {
@@ -201,7 +201,7 @@ async function createAttachmentHash(attachment: APIAttachment) {
 			`${stableURL}|${attachment.size}|${attachment.content_type ?? ""}|${attachment.filename}`,
 		);
 
-	if (attachment.size <= 0) {
+	if (attachment.size === 0) {
 		return fallback();
 	}
 

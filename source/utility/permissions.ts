@@ -1,6 +1,6 @@
-import { type APIGuildChannel, type GuildChannelType, PermissionFlagsBits } from "@discordjs/core";
-import type { Guild } from "../models/discord/guild.js";
+import { type APIGuildChannel, PermissionFlagsBits } from "@discordjs/core";
 import type { GuildMember } from "../models/discord/guild-member.js";
+import type { Guild } from "../models/discord/guild.js";
 
 const ALL_PERMISSIONS = Object.values(PermissionFlagsBits).reduce(
 	(bitField, permission) => bitField | permission,
@@ -52,7 +52,7 @@ const computeOverwrites = ({
 	basePermissions: bigint;
 	guild: Guild;
 	member: GuildMember;
-	channel: APIGuildChannel<GuildChannelType>;
+	channel: APIGuildChannel;
 }): bigint => {
 	if (basePermissions & PermissionFlagsBits.Administrator) {
 		return ALL_PERMISSIONS;
@@ -102,7 +102,7 @@ const computePermissions = ({
 }: {
 	guild: Guild;
 	member: GuildMember;
-	channel?: APIGuildChannel<GuildChannelType> | undefined;
+	channel?: APIGuildChannel | undefined;
 }): bigint => {
 	const basePermissions = computeBasePermissions({ guild, member });
 
@@ -122,7 +122,7 @@ export const can = ({
 	permission: bigint;
 	guild: Guild;
 	member: GuildMember;
-	channel?: APIGuildChannel<GuildChannelType>;
+	channel?: APIGuildChannel;
 }): boolean => {
 	const permissions = computePermissions({ guild, member, channel });
 	return (permissions & permission) === permission;

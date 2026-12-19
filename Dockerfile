@@ -3,11 +3,11 @@ FROM node:lts-alpine AS builder
 
 WORKDIR /discord-defender
 
-# Install pnpm.
-RUN npm install --global pnpm@11.9.0
-
 # Copy the files required for dependency resolution.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# Install pnpm.
+RUN npm install --global "pnpm@$(node --print 'require("./package.json").devEngines.packageManager.version')"
 
 # Install dependencies.
 RUN pnpm install --frozen-lockfile
@@ -22,11 +22,11 @@ FROM node:lts-alpine AS production-dependencies
 
 WORKDIR /discord-defender
 
-# Install pnpm.
-RUN npm install --global pnpm@11.9.0
-
 # Copy the files required for dependency resolution.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# Install pnpm.
+RUN npm install --global "pnpm@$(node --print 'require("./package.json").devEngines.packageManager.version')"
 
 # Install production dependencies.
 RUN pnpm install --prod --frozen-lockfile
@@ -44,5 +44,5 @@ COPY --from=builder --chown=node:node /discord-defender/distribution ./distribut
 
 USER node
 
-# Start the application.
-CMD ["npm", "run-script", "start"]
+# Start the application. npm refuses to run scripts here, as devEngines requires pnpm.
+CMD ["node", "--import", "./distribution/sentry.js", "distribution/index.js"]
