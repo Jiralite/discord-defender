@@ -1,5 +1,9 @@
-import { type APIUser, MessageFlags, type Snowflake } from "@discordjs/core";
-import { calculateUserDefaultAvatarIndex, DiscordAPIError } from "@discordjs/rest";
+import { type APIGuildMember, type APIUser, MessageFlags, type Snowflake } from "@discordjs/core";
+import {
+	calculateUserDefaultAvatarIndex,
+	DiscordAPIError,
+	type ImageURLOptions,
+} from "@discordjs/rest";
 import { fetchUser } from "../caches/users.js";
 import { type Case, database } from "../database.js";
 import { client } from "../discord.js";
@@ -164,21 +168,26 @@ export async function updateCase(
 		.executeTakeFirst();
 }
 
-function avatarURL(user: APIUser) {
-	if (user.avatar) {
-		return client.rest.cdn.avatar(user.id, user.avatar);
+function avatarURL(
+	guildId: Snowflake,
+	user: APIUser,
+	member: APIGuildMember | null,
+	options?: Readonly<ImageURLOptions>,
+) {
+	if (member?.avatar) {
+		return client.rest.cdn.guildMemberAvatar(guildId, user.id, member.avatar, options);
 	}
 
-	return client.rest.cdn.defaultAvatar(
-		user.discriminator === "0"
-			? calculateUserDefaultAvatarIndex(user.id)
-			: Number(user.discriminator) % 5,
-	);
+	return user.avatar
+		? client.rest.cdn.avatar(user.id, user.avatar, options)
+		: client.rest.cdn.defaultAvatar(
+				user.discriminator === "0"
+					? calculateUserDefaultAvatarIndex(user.id)
+					: Number(user.discriminator) % 5,
+			);
 }
 
-async function downloadAvatar(userId: Snowflake, avatar: string) {
-	const url = client.rest.cdn.avatar(userId, avatar, { size: AVATAR_DOWNLOAD_SIZE });
-
+async function downloadAvatar(url: string) {
 	try {
 		const response = await fetch(url, { signal: AbortSignal.timeout(AVATAR_DOWNLOAD_TIMEOUT) });
 
@@ -193,29 +202,49 @@ async function downloadAvatar(userId: Snowflake, avatar: string) {
 	}
 }
 
+async function fetchMember(guildId: Snowflake, userId: Snowflake) {
+	try {
+		return await client.api.guilds.getMember(guildId, userId);
+	} catch (error) {
+		if (isClientError(error)) {
+			return null;
+		}
+
+		throw error;
+	}
+}
+
 async function caseModerator({
 	auto_moderation_rule_name,
+	guild_id,
 	moderator_id,
-}: Case): Promise<{ moderator: CaseModerator; user: APIUser | null }> {
+}: Case): Promise<{ avatarDownloadURL: string | null; moderator: CaseModerator }> {
 	if (moderator_id === null) {
 		return {
+			avatarDownloadURL: null,
 			moderator:
 				auto_moderation_rule_name === null
 					? { name: "Unknown" }
 					: { avatarURL: AUTOMOD_AVATAR_URL, name: "AutoMod" },
-			user: null,
 		};
 	}
 
-	const user = await fetchUser(moderator_id);
+	const member = await fetchMember(guild_id, moderator_id);
+	const user = member?.user ?? (await fetchUser(moderator_id));
 
 	if (!user) {
-		return { moderator: { name: formatUser(null, moderator_id) }, user: null };
+		return { avatarDownloadURL: null, moderator: { name: formatUser(null, moderator_id) } };
 	}
 
 	return {
-		moderator: { avatarURL: avatarURL(user), name: formatUser(userTag(user), user.id) },
-		user,
+		avatarDownloadURL:
+			member?.avatar || user.avatar
+				? avatarURL(guild_id, user, member, { size: AVATAR_DOWNLOAD_SIZE })
+				: null,
+		moderator: {
+			avatarURL: avatarURL(guild_id, user, member),
+			name: formatUser(userTag(user), user.id),
+		},
 	};
 }
 
@@ -240,8 +269,8 @@ export async function renderCase(row: Case) {
 }
 
 async function caseLogMessage(row: Case) {
-	const { moderator, user } = await caseModerator(row);
-	const avatar = user?.avatar ? await downloadAvatar(user.id, user.avatar) : null;
+	const { avatarDownloadURL, moderator } = await caseModerator(row);
+	const avatar = avatarDownloadURL ? await downloadAvatar(avatarDownloadURL) : null;
 	const files = avatar ? [{ data: avatar, name: AVATAR_FILE_NAME }] : [];
 
 	return {
