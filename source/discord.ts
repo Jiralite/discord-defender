@@ -9,6 +9,7 @@ export const gateway = new WebSocketManager({
 	intents:
 		GatewayIntentBits.Guilds |
 		GatewayIntentBits.GuildMembers |
+		GatewayIntentBits.GuildModeration |
 		GatewayIntentBits.GuildMessages |
 		GatewayIntentBits.MessageContent,
 	token: DISCORD_TOKEN,

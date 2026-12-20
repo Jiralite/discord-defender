@@ -1,5 +1,6 @@
 import { GatewayDispatchEvents } from "@discordjs/core";
 import { GUILD_CACHE } from "../caches/guilds.js";
+import { forgetAuditLog } from "../features/audit-log.js";
 import pino from "../pino.js";
 import type { Event } from "./index.js";
 
@@ -20,5 +21,6 @@ export default {
 		}
 
 		GUILD_CACHE.delete(data.id);
+		forgetAuditLog(data.id);
 	},
 } satisfies Event<typeof name>;

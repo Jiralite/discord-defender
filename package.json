@@ -22,6 +22,7 @@
 		"@discordjs/core": "3.0.0-dev.1797508895-727eb107e",
 		"@discordjs/rest": "3.0.0-dev.1797508895-727eb107e",
 		"@discordjs/ws": "3.0.0-dev.1797508895-727eb107e",
+		"@sapphire/snowflake": "^4.0.1",
 		"@sentry/node": "^11.28.0",
 		"kysely": "^0.29.10",
 		"pg": "^8.23.1",

@@ -197,6 +197,9 @@ importers:
       '@discordjs/ws':
         specifier: 3.0.0-dev.1797508895-727eb107e
         version: 3.0.0-dev.1797508895-727eb107e
+      '@sapphire/snowflake':
+        specifier: ^4.0.1
+        version: 4.0.1
       '@sentry/node':
         specifier: ^11.28.0
         version: 11.28.0

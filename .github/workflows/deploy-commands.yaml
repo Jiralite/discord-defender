@@ -1,6 +1,14 @@
 name: Deploy commands
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - source/utility/deploy-commands.ts
   workflow_dispatch:
+concurrency:
+  group: deploy-commands
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

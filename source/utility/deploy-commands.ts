@@ -5,13 +5,27 @@ import {
 	ApplicationCommandOptionType,
 	ApplicationCommandType,
 	ApplicationIntegrationType,
+	ChannelType,
 	InteractionContextType,
 	PermissionFlagsBits,
 	type RESTPutAPIApplicationCommandsJSONBody,
 } from "@discordjs/core";
 import { REST } from "@discordjs/rest";
 import { z } from "zod/v4";
-import { ATTACHMENT_SPAM_COMMAND_NAME, ATTACHMENT_SPAM_ENABLED_OPTION_NAME } from "./constants.js";
+import {
+	ATTACHMENT_SPAM_COMMAND_NAME,
+	ATTACHMENT_SPAM_ENABLED_OPTION_NAME,
+	CASE_COMMAND_NAME,
+	CASE_EDIT_SUBCOMMAND_NAME,
+	CASE_LOG_CHANNEL_OPTION_NAME,
+	CASE_LOG_COMMAND_NAME,
+	CASE_LOG_ENABLED_OPTION_NAME,
+	CASE_OPTION_NAME,
+	CASE_POST_OPTION_NAME,
+	CASE_REASON_OPTION_NAME,
+	CASE_VIEW_SUBCOMMAND_NAME,
+	MAXIMUM_REASON_LENGTH,
+} from "./constants.js";
 
 const envSchema = z.object({
 	GITHUB_ACTIONS: z
@@ -34,6 +48,78 @@ const COMMANDS: RESTPutAPIApplicationCommandsJSONBody = [
 				name: ATTACHMENT_SPAM_ENABLED_OPTION_NAME,
 				description: "Whether attachment spam protection should be enabled.",
 				required: true,
+			},
+		],
+		default_member_permissions: String(PermissionFlagsBits.ManageGuild),
+		integration_types: [ApplicationIntegrationType.GuildInstall],
+		contexts: [InteractionContextType.Guild],
+	},
+	{
+		name: CASE_COMMAND_NAME,
+		description: "View or edit a case.",
+		type: ApplicationCommandType.ChatInput,
+		options: [
+			{
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CASE_VIEW_SUBCOMMAND_NAME,
+				description: "View a case.",
+				options: [
+					{
+						type: ApplicationCommandOptionType.String,
+						name: CASE_OPTION_NAME,
+						description: "The case to view. Search by number, user, or reason.",
+						required: true,
+						autocomplete: true,
+					},
+				],
+			},
+			{
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CASE_EDIT_SUBCOMMAND_NAME,
+				description: "Edit a case's reason, or link a forum post to it.",
+				options: [
+					{
+						type: ApplicationCommandOptionType.String,
+						name: CASE_OPTION_NAME,
+						description: "The case to edit. Search by number, user, or reason.",
+						required: true,
+						autocomplete: true,
+					},
+					{
+						type: ApplicationCommandOptionType.String,
+						name: CASE_REASON_OPTION_NAME,
+						description: "The new reason.",
+						max_length: MAXIMUM_REASON_LENGTH,
+					},
+					{
+						type: ApplicationCommandOptionType.Channel,
+						name: CASE_POST_OPTION_NAME,
+						description: "A forum post about the case.",
+						channel_types: [ChannelType.PublicThread],
+					},
+				],
+			},
+		],
+		default_member_permissions: String(PermissionFlagsBits.ViewAuditLog),
+		integration_types: [ApplicationIntegrationType.GuildInstall],
+		contexts: [InteractionContextType.Guild],
+	},
+	{
+		name: CASE_LOG_COMMAND_NAME,
+		description: "Enable or disable case logging.",
+		type: ApplicationCommandType.ChatInput,
+		options: [
+			{
+				type: ApplicationCommandOptionType.Boolean,
+				name: CASE_LOG_ENABLED_OPTION_NAME,
+				description: "Whether case logging should be enabled.",
+				required: true,
+			},
+			{
+				type: ApplicationCommandOptionType.Channel,
+				name: CASE_LOG_CHANNEL_OPTION_NAME,
+				description: "The channel to log cases in. Needed the first time case logging is enabled.",
+				channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
 			},
 		],
 		default_member_permissions: String(PermissionFlagsBits.ManageGuild),

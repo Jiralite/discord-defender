@@ -1,15 +1,60 @@
-import { GatewayDispatchEvents, MessageFlags, RESTJSONErrorCodes } from "@discordjs/core";
+import {
+	type API,
+	type APIChatInputApplicationCommandInteraction,
+	GatewayDispatchEvents,
+	MessageFlags,
+	RESTJSONErrorCodes,
+} from "@discordjs/core";
 import { DiscordAPIError } from "@discordjs/rest";
-import { CHAT_INPUT_COMMANDS } from "../commands/index.js";
+import { AUTOCOMPLETE_COMMANDS, CHAT_INPUT_COMMANDS } from "../commands/index.js";
 import pino from "../pino.js";
-import { isChatInputCommand } from "../utility/functions.js";
+import { isAutocomplete, isChatInputCommand } from "../utility/functions.js";
 import type { Event } from "./index.js";
 
 const name = GatewayDispatchEvents.InteractionCreate;
 
+const ERROR_CONTENT = "Something went wrong. Please try again later." as const;
+
+async function respondWithError(api: API, interaction: APIChatInputApplicationCommandInteraction) {
+	try {
+		await api.interactions.reply(interaction.id, interaction.token, {
+			content: ERROR_CONTENT,
+			flags: MessageFlags.Ephemeral,
+		});
+	} catch (error) {
+		if (!(
+			error instanceof DiscordAPIError &&
+			error.code === RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged
+		)) {
+			throw error;
+		}
+
+		await api.interactions.editReply(interaction.application_id, interaction.token, {
+			content: ERROR_CONTENT,
+		});
+	}
+}
+
 export default {
 	name,
 	async fire({ api, data }) {
+		if (isAutocomplete(data)) {
+			const command = AUTOCOMPLETE_COMMANDS.find(({ name }) => name === data.data.name);
+
+			if (!command) {
+				pino.warn(data, "Received an unknown autocomplete interaction.");
+				return;
+			}
+
+			try {
+				await command.autocomplete(data);
+			} catch (error) {
+				pino.error(error, `Failed to handle autocomplete for the "${data.data.name}" command.`);
+			}
+
+			return;
+		}
+
 		if (!isChatInputCommand(data)) {
 			return;
 		}
@@ -40,10 +85,7 @@ export default {
 			}
 
 			try {
-				await api.interactions.reply(data.id, data.token, {
-					content: "Something went wrong. Please try again later.",
-					flags: MessageFlags.Ephemeral,
-				});
+				await respondWithError(api, data);
 			} catch (error) {
 				pino.error(error, "Failed to respond from recovering an interaction error.");
 			}

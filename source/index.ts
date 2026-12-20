@@ -1,7 +1,9 @@
+import { migrateToLatest } from "./database.js";
 import { client, gateway } from "./discord.js";
 import channelCreate from "./events/channel-create.js";
 import channelDelete from "./events/channel-delete.js";
 import channelUpdate from "./events/channel-update.js";
+import guildAuditLogEntryCreate from "./events/guild-audit-log-entry-create.js";
 import guildCreate from "./events/guild-create.js";
 import guildDelete from "./events/guild-delete.js";
 import guildMemberAdd from "./events/guild-member-add.js";
@@ -20,6 +22,7 @@ for (const event of [
 	channelCreate,
 	channelDelete,
 	channelUpdate,
+	guildAuditLogEntryCreate,
 	guildCreate,
 	guildDelete,
 	guildMemberAdd,
@@ -39,4 +42,5 @@ for (const event of [
 
 client.on("error", (error) => pino.error(error));
 
+await migrateToLatest();
 await gateway.connect({ gatewayInformation: await client.api.gateway.getBot() });
