@@ -106,7 +106,7 @@ const COMMANDS: RESTPutAPIApplicationCommandsJSONBody = [
 				type: ApplicationCommandOptionType.Channel,
 				name: CONFIGURATION_CASE_LOG_CHANNEL_OPTION_NAME,
 				description: "The channel to log cases in. Needed the first time cases are enabled.",
-				channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+				channel_types: [ChannelType.GuildText],
 			},
 		],
 		default_member_permissions: String(PermissionFlagsBits.ManageGuild),
