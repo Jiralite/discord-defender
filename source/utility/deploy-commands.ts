@@ -13,17 +13,16 @@ import {
 import { REST } from "@discordjs/rest";
 import { z } from "zod/v4";
 import {
-	ATTACHMENT_SPAM_COMMAND_NAME,
-	ATTACHMENT_SPAM_ENABLED_OPTION_NAME,
 	CASE_COMMAND_NAME,
 	CASE_EDIT_SUBCOMMAND_NAME,
-	CASE_LOG_CHANNEL_OPTION_NAME,
-	CASE_LOG_COMMAND_NAME,
-	CASE_LOG_ENABLED_OPTION_NAME,
 	CASE_OPTION_NAME,
 	CASE_POST_OPTION_NAME,
 	CASE_REASON_OPTION_NAME,
 	CASE_VIEW_SUBCOMMAND_NAME,
+	CONFIGURATION_ATTACHMENT_SPAM_OPTION_NAME,
+	CONFIGURATION_CASE_LOG_CHANNEL_OPTION_NAME,
+	CONFIGURATION_CASES_OPTION_NAME,
+	CONFIGURATION_COMMAND_NAME,
 	MAXIMUM_REASON_LENGTH,
 } from "./constants.js";
 
@@ -38,22 +37,6 @@ const envSchema = z.object({
 const { GITHUB_ACTIONS, DISCORD_TOKEN } = envSchema.parse(process.env);
 
 const COMMANDS: RESTPutAPIApplicationCommandsJSONBody = [
-	{
-		name: ATTACHMENT_SPAM_COMMAND_NAME,
-		description: "Enable or disable attachment spam protection.",
-		type: ApplicationCommandType.ChatInput,
-		options: [
-			{
-				type: ApplicationCommandOptionType.Boolean,
-				name: ATTACHMENT_SPAM_ENABLED_OPTION_NAME,
-				description: "Whether attachment spam protection should be enabled.",
-				required: true,
-			},
-		],
-		default_member_permissions: String(PermissionFlagsBits.ManageGuild),
-		integration_types: [ApplicationIntegrationType.GuildInstall],
-		contexts: [InteractionContextType.Guild],
-	},
 	{
 		name: CASE_COMMAND_NAME,
 		description: "View or edit a case.",
@@ -105,20 +88,24 @@ const COMMANDS: RESTPutAPIApplicationCommandsJSONBody = [
 		contexts: [InteractionContextType.Guild],
 	},
 	{
-		name: CASE_LOG_COMMAND_NAME,
-		description: "Enable or disable case logging.",
+		name: CONFIGURATION_COMMAND_NAME,
+		description: "View or change what is enabled in this server.",
 		type: ApplicationCommandType.ChatInput,
 		options: [
 			{
 				type: ApplicationCommandOptionType.Boolean,
-				name: CASE_LOG_ENABLED_OPTION_NAME,
-				description: "Whether case logging should be enabled.",
-				required: true,
+				name: CONFIGURATION_ATTACHMENT_SPAM_OPTION_NAME,
+				description: "Whether attachment spam protection should be enabled.",
+			},
+			{
+				type: ApplicationCommandOptionType.Boolean,
+				name: CONFIGURATION_CASES_OPTION_NAME,
+				description: "Whether moderation cases should be recorded.",
 			},
 			{
 				type: ApplicationCommandOptionType.Channel,
-				name: CASE_LOG_CHANNEL_OPTION_NAME,
-				description: "The channel to log cases in. Needed the first time case logging is enabled.",
+				name: CONFIGURATION_CASE_LOG_CHANNEL_OPTION_NAME,
+				description: "The channel to log cases in. Needed the first time cases are enabled.",
 				channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
 			},
 		],

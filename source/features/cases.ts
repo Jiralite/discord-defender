@@ -55,8 +55,8 @@ export async function createCase({
 	username,
 }: NewCase) {
 	return database.transaction().execute(async (transaction) => {
-		// Locking the row gives out case numbers one at a time, and stops /case-log changing the
-		// settings before the case is saved.
+		// Locking the row gives out case numbers one at a time, and stops /configuration changing
+		// the settings before the case is saved.
 		const settings = await transaction
 			.selectFrom("guilds")
 			.select(["case_log", "case_log_channel_id"])

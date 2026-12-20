@@ -31,14 +31,24 @@ export async function getCaseSettings(guildId: Snowflake) {
 		.executeTakeFirst();
 }
 
-export async function getCaseLogChannelId(guildId: Snowflake) {
+export async function getGuildSettings(guildId: Snowflake) {
 	const guildSettings = await database
 		.selectFrom("guilds")
-		.select("case_log_channel_id")
+		.select(["attachment_spam", "case_log", "case_log_channel_id"])
 		.where("guild_id", "=", guildId)
 		.executeTakeFirst();
 
-	return guildSettings?.case_log_channel_id ?? null;
+	return guildSettings ?? { attachment_spam: false, case_log: false, case_log_channel_id: null };
+}
+
+export async function setCaseLogChannelId(guildId: Snowflake, channelId: Snowflake) {
+	await database
+		.insertInto("guilds")
+		.values({ guild_id: guildId, case_log_channel_id: channelId })
+		.onConflict((onConflict) =>
+			onConflict.column("guild_id").doUpdateSet({ case_log_channel_id: channelId }),
+		)
+		.execute();
 }
 
 export async function enableCases(guildId: Snowflake, channelId: Snowflake) {

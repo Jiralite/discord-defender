@@ -2,9 +2,8 @@ import type {
 	APIApplicationCommandAutocompleteInteraction,
 	APIChatInputApplicationCommandInteraction,
 } from "@discordjs/core";
-import attachmentSpam from "./chat-inputs/attachment-spam.js";
-import caseLog from "./chat-inputs/case-log.js";
 import caseCommand from "./chat-inputs/case.js";
+import configuration from "./chat-inputs/configuration.js";
 
 export interface Command {
 	readonly name: string;
@@ -13,9 +12,8 @@ export interface Command {
 }
 
 export const CHAT_INPUT_COMMANDS = [
-	attachmentSpam,
 	caseCommand,
-	caseLog,
+	configuration,
 ] as const satisfies readonly Command[];
 
 export const AUTOCOMPLETE_COMMANDS: readonly Required<Command>[] = CHAT_INPUT_COMMANDS.filter(
