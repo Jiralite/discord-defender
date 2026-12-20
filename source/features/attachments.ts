@@ -25,12 +25,6 @@ interface Counter {
 	expiresAt: number;
 }
 
-interface ModerationActionContext {
-	action: "ban" | "unban";
-	guildId: Snowflake;
-	userId: Snowflake;
-}
-
 const uploadCounters = new Map<string, Counter>();
 const duplicateCounters = new Map<string, Counter>();
 const queuedFingerprintFetches: (() => void)[] = [];
@@ -358,15 +352,17 @@ function isPermissionError(error: unknown) {
 	return error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.MissingPermissions;
 }
 
-async function runModerationAction(
-	context: ModerationActionContext,
-	action: () => Promise<unknown>,
-) {
+async function ban(guildId: Snowflake, userId: Snowflake, reason: string) {
 	let lastError: unknown;
 
 	for (let attempt = 1; attempt <= 3; attempt += 1) {
 		try {
-			await action();
+			await client.api.guilds.banUser(
+				guildId,
+				userId,
+				{ delete_message_seconds: 3_600 },
+				{ reason },
+			);
 			return;
 		} catch (error) {
 			lastError = error;
@@ -375,29 +371,11 @@ async function runModerationAction(
 				throw error;
 			}
 
-			pino.debug(
-				{
-					error,
-					attempt,
-					action: context.action,
-					guildId: context.guildId,
-					userId: context.userId,
-				},
-				"Retrying failed moderation action.",
-			);
+			pino.debug({ error, attempt, guildId, userId }, "Retrying a failed ban.");
 		}
 	}
 
 	throw lastError;
-}
-
-async function softban(guildId: Snowflake, userId: Snowflake, reason: string) {
-	await runModerationAction({ action: "ban", guildId, userId }, () =>
-		client.api.guilds.banUser(guildId, userId, { delete_message_seconds: 86_400 }, { reason }),
-	);
-	await runModerationAction({ action: "unban", guildId, userId }, () =>
-		client.api.guilds.unbanUser(guildId, userId, { reason }),
-	);
 }
 
 export async function handleAttachmentSpam(message: GatewayMessageCreateDispatchData) {
@@ -466,7 +444,7 @@ export async function handleAttachmentSpam(message: GatewayMessageCreateDispatch
 		: `Attachment spam: ${totalAttachmentCount} media attachments in ${ATTACHMENT_WINDOW_SECONDS}s.`;
 
 	try {
-		await softban(guildId, userId, reason);
+		await ban(guildId, userId, reason);
 		clearAttachmentCounters(guildId, userId);
 
 		pino.info(
@@ -478,7 +456,7 @@ export async function handleAttachmentSpam(message: GatewayMessageCreateDispatch
 				totalAttachmentCount,
 				userId,
 			},
-			"Softbanned member for attachment spam.",
+			"Banned member for attachment spam.",
 		);
 	} catch (error) {
 		clearAttachmentCounters(guildId, userId);
@@ -491,7 +469,7 @@ export async function handleAttachmentSpam(message: GatewayMessageCreateDispatch
 				totalAttachmentCount,
 				userId,
 			},
-			"Failed to softban member for attachment spam.",
+			"Failed to ban member for attachment spam.",
 		);
 	}
 }
