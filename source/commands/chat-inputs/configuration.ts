@@ -30,6 +30,7 @@ const CASE_PERMISSIONS = [
 	{ inChannel: false, name: "View Audit Log", permission: PermissionFlagsBits.ViewAuditLog },
 	{ inChannel: true, name: "View Channel", permission: PermissionFlagsBits.ViewChannel },
 	{ inChannel: true, name: "Send Messages", permission: PermissionFlagsBits.SendMessages },
+	{ inChannel: true, name: "Attach Files", permission: PermissionFlagsBits.AttachFiles },
 ] as const satisfies readonly { inChannel: boolean; name: string; permission: bigint }[];
 
 function missingPermissions(guildId: Snowflake, channelId: Snowflake) {

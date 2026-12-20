@@ -19,6 +19,12 @@ const MAXIMUM_AUTOCOMPLETE_CHOICES = 25 as const;
 
 const AUTOMOD_AVATAR_URL = "https://discord.com/assets/d9bd8932f55dc4ba.gif" as const;
 
+const AVATAR_FILE_NAME = "avatar.webp" as const;
+
+const AVATAR_DOWNLOAD_SIZE = 128 as const;
+
+const AVATAR_DOWNLOAD_TIMEOUT = 5_000 as const;
+
 interface PostingSchedule {
 	readonly dueAt: number;
 	readonly timeout: NodeJS.Timeout;
@@ -170,31 +176,55 @@ function avatarURL(user: APIUser) {
 	);
 }
 
+async function downloadAvatar(userId: Snowflake, avatar: string) {
+	const url = client.rest.cdn.avatar(userId, avatar, { size: AVATAR_DOWNLOAD_SIZE });
+
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(AVATAR_DOWNLOAD_TIMEOUT) });
+
+		if (!response.ok) {
+			throw new Error(`HTTP ${response.status}`);
+		}
+
+		return await response.bytes();
+	} catch (error) {
+		pino.warn({ error, url }, "Could not download an avatar.");
+		return null;
+	}
+}
+
 async function caseModerator({
 	auto_moderation_rule_name,
 	moderator_id,
-}: Case): Promise<CaseModerator> {
+}: Case): Promise<{ moderator: CaseModerator; user: APIUser | null }> {
 	if (moderator_id === null) {
-		return auto_moderation_rule_name === null
-			? { name: "Unknown" }
-			: { avatarURL: AUTOMOD_AVATAR_URL, name: "AutoMod" };
+		return {
+			moderator:
+				auto_moderation_rule_name === null
+					? { name: "Unknown" }
+					: { avatarURL: AUTOMOD_AVATAR_URL, name: "AutoMod" },
+			user: null,
+		};
 	}
 
 	const user = await fetchUser(moderator_id);
 
 	if (!user) {
-		return { name: formatUser(null, moderator_id) };
+		return { moderator: { name: formatUser(null, moderator_id) }, user: null };
 	}
 
-	return { avatarURL: avatarURL(user), name: formatUser(userTag(user), user.id) };
+	return {
+		moderator: { avatarURL: avatarURL(user), name: formatUser(userTag(user), user.id) },
+		user,
+	};
 }
 
-export async function renderCase(row: Case) {
+function caseContainerFor(row: Case, moderator: CaseModerator) {
 	return caseContainer({
 		autoModerationRuleName: row.auto_moderation_rule_name,
 		caseNumber: row.case_number,
 		createdAt: row.created_at,
-		moderator: await caseModerator(row),
+		moderator,
 		postId: row.post_id,
 		reason: row.reason,
 		timeoutEndsAt: row.timeout_ends_at,
@@ -202,6 +232,29 @@ export async function renderCase(row: Case) {
 		userId: row.user_id,
 		username: row.username,
 	});
+}
+
+export async function renderCase(row: Case) {
+	const { moderator } = await caseModerator(row);
+	return caseContainerFor(row, moderator);
+}
+
+async function caseLogMessage(row: Case) {
+	const { moderator, user } = await caseModerator(row);
+	const avatar = user?.avatar ? await downloadAvatar(user.id, user.avatar) : null;
+	const files = avatar ? [{ data: avatar, name: AVATAR_FILE_NAME }] : [];
+
+	return {
+		allowed_mentions: {},
+		attachments: files.map(({ name }, id) => ({ filename: name, id })),
+		components: [
+			caseContainerFor(
+				row,
+				avatar ? { ...moderator, avatarURL: `attachment://${AVATAR_FILE_NAME}` } : moderator,
+			),
+		],
+		files,
+	};
 }
 
 export function caseLogMessageURL({ guild_id, log_channel_id, log_message_id }: Case) {
@@ -231,13 +284,10 @@ export async function refreshCaseLogMessage({
 		.where("case_number", "=", case_number)
 		.executeTakeFirstOrThrow();
 
-	const container = await renderCase(row);
+	const message = await caseLogMessage(row);
 
 	try {
-		await client.api.channels.editMessage(log_channel_id, log_message_id, {
-			allowed_mentions: {},
-			components: [container],
-		});
+		await client.api.channels.editMessage(log_channel_id, log_message_id, message);
 
 		return true;
 	} catch (error) {
@@ -270,13 +320,12 @@ async function postPendingCases(guildId: Snowflake) {
 		}
 
 		const channelId = pendingCase.log_channel_id;
-		const container = await renderCase(pendingCase);
+		const message = await caseLogMessage(pendingCase);
 		let messageId: Snowflake;
 
 		try {
 			({ id: messageId } = await client.api.channels.createMessage(channelId, {
-				allowed_mentions: {},
-				components: [container],
+				...message,
 				flags: MessageFlags.IsComponentsV2,
 			}));
 		} catch (error) {
