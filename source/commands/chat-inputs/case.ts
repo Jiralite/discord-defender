@@ -5,6 +5,7 @@ import {
 	type APIChatInputApplicationCommandInteraction,
 	ApplicationCommandOptionType,
 	ChannelType,
+	ComponentType,
 	type InteractionType,
 	MessageFlags,
 	type Snowflake,
@@ -74,10 +75,15 @@ async function view(
 	}
 
 	const logMessageURL = caseLogMessageURL(row);
+	const container = await renderCase(row);
 
 	await client.api.interactions.editReply(interaction.application_id, interaction.token, {
-		...(logMessageURL === null ? {} : { content: logMessageURL }),
-		embeds: [await renderCase(row)],
+		allowed_mentions: {},
+		components:
+			logMessageURL === null
+				? [container]
+				: [{ content: logMessageURL, type: ComponentType.TextDisplay }, container],
+		flags: MessageFlags.IsComponentsV2,
 	});
 }
 

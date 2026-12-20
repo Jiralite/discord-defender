@@ -1,4 +1,4 @@
-import type { APIUser, Snowflake } from "@discordjs/core";
+import { type APIUser, MessageFlags, type Snowflake } from "@discordjs/core";
 import { calculateUserDefaultAvatarIndex, DiscordAPIError } from "@discordjs/rest";
 import { fetchUser } from "../caches/users.js";
 import { type Case, database } from "../database.js";
@@ -6,24 +6,18 @@ import { client } from "../discord.js";
 import pino from "../pino.js";
 import {
 	type AuditLogCase,
-	caseEmbed,
-	caseEmbedMaximumLength,
-	type CaseEmbedOptions,
+	caseContainer,
 	type CaseModerator,
-	embedsPerMessage,
-	MAXIMUM_EMBEDS_PER_MESSAGE,
+	formatUser,
 	parseCaseNumber,
 	userTag,
 } from "../utility/cases.js";
 
-/**
- * Waiting a moment lets a burst of cases, such as from a bulk ban, share messages.
- */
-const POSTING_DELAY = 1_000 as const;
-
 const POSTING_RETRY_DELAY = 60_000 as const;
 
 const MAXIMUM_AUTOCOMPLETE_CHOICES = 25 as const;
+
+const AUTOMOD_AVATAR_URL = "https://discord.com/assets/d9bd8932f55dc4ba.gif" as const;
 
 interface PostingSchedule {
 	readonly dueAt: number;
@@ -181,34 +175,33 @@ async function caseModerator({
 	moderator_id,
 }: Case): Promise<CaseModerator> {
 	if (moderator_id === null) {
-		return { name: auto_moderation_rule_name === null ? "Unknown moderator" : "AutoMod" };
+		return auto_moderation_rule_name === null
+			? { name: "Unknown" }
+			: { avatarURL: AUTOMOD_AVATAR_URL, name: "AutoMod" };
 	}
 
 	const user = await fetchUser(moderator_id);
 
 	if (!user) {
-		return { name: moderator_id };
+		return { name: formatUser(null, moderator_id) };
 	}
 
-	return { iconURL: avatarURL(user), name: `${userTag(user)} (${user.id})` };
+	return { avatarURL: avatarURL(user), name: formatUser(userTag(user), user.id) };
 }
 
-function caseEmbedOptions(row: Case): Omit<CaseEmbedOptions, "moderator"> {
-	return {
+export async function renderCase(row: Case) {
+	return caseContainer({
 		autoModerationRuleName: row.auto_moderation_rule_name,
 		caseNumber: row.case_number,
 		createdAt: row.created_at,
+		moderator: await caseModerator(row),
 		postId: row.post_id,
 		reason: row.reason,
 		timeoutEndsAt: row.timeout_ends_at,
 		type: row.type,
 		userId: row.user_id,
 		username: row.username,
-	};
-}
-
-export async function renderCase(row: Case) {
-	return caseEmbed({ ...caseEmbedOptions(row), moderator: await caseModerator(row) });
+	});
 }
 
 export function caseLogMessageURL({ guild_id, log_channel_id, log_message_id }: Case) {
@@ -221,23 +214,30 @@ function isClientError(error: unknown): error is DiscordAPIError {
 	return error instanceof DiscordAPIError && error.status >= 400 && error.status < 500;
 }
 
-export async function refreshCaseLogMessage({ guild_id, log_channel_id, log_message_id }: Case) {
+export async function refreshCaseLogMessage({
+	case_number,
+	guild_id,
+	log_channel_id,
+	log_message_id,
+}: Case) {
 	if (!(log_channel_id && log_message_id)) {
 		return true;
 	}
 
-	const cases = await database
+	const row = await database
 		.selectFrom("cases")
 		.selectAll()
 		.where("guild_id", "=", guild_id)
-		.where("log_message_id", "=", log_message_id)
-		.orderBy("case_number")
-		.execute();
+		.where("case_number", "=", case_number)
+		.executeTakeFirstOrThrow();
 
-	const embeds = await Promise.all(cases.map(renderCase));
+	const container = await renderCase(row);
 
 	try {
-		await client.api.channels.editMessage(log_channel_id, log_message_id, { embeds });
+		await client.api.channels.editMessage(log_channel_id, log_message_id, {
+			allowed_mentions: {},
+			components: [container],
+		});
 
 		return true;
 	} catch (error) {
@@ -256,76 +256,65 @@ export async function refreshCaseLogMessage({ guild_id, log_channel_id, log_mess
 
 async function postPendingCases(guildId: Snowflake) {
 	for (;;) {
-		const pendingCases = await database
+		const pendingCase = await database
 			.selectFrom("cases")
 			.selectAll()
 			.where("guild_id", "=", guildId)
 			.where("log_channel_id", "is not", null)
 			.where("log_message_id", "is", null)
 			.orderBy("case_number")
-			.limit(MAXIMUM_EMBEDS_PER_MESSAGE)
-			.execute();
+			.executeTakeFirst();
 
-		const channelId = pendingCases[0]?.log_channel_id;
-
-		if (!channelId) {
+		if (!pendingCase?.log_channel_id) {
 			return;
 		}
 
-		const otherChannelIndex = pendingCases.findIndex(
-			({ log_channel_id }) => log_channel_id !== channelId,
-		);
-
-		const channelCases =
-			otherChannelIndex === -1 ? pendingCases : pendingCases.slice(0, otherChannelIndex);
-
-		const cases = channelCases.slice(
-			0,
-			embedsPerMessage(channelCases.map((row) => caseEmbedMaximumLength(caseEmbedOptions(row)))),
-		);
-
-		const caseNumbers = cases.map(({ case_number }) => case_number);
-		const embeds = await Promise.all(cases.map(renderCase));
+		const channelId = pendingCase.log_channel_id;
+		const container = await renderCase(pendingCase);
 		let messageId: Snowflake;
 
 		try {
-			({ id: messageId } = await client.api.channels.createMessage(channelId, { embeds }));
+			({ id: messageId } = await client.api.channels.createMessage(channelId, {
+				allowed_mentions: {},
+				components: [container],
+				flags: MessageFlags.IsComponentsV2,
+			}));
 		} catch (error) {
 			if (!isClientError(error)) {
 				throw error;
 			}
 
-			pino.warn({ caseNumbers, channelId, error, guildId }, "Could not post cases.");
+			pino.warn(
+				{ caseNumber: pendingCase.case_number, channelId, error, guildId },
+				"Could not post cases.",
+			);
 
+			// Every case waiting for this channel would be refused too.
 			await database
 				.updateTable("cases")
 				.set({ log_channel_id: null })
 				.where("guild_id", "=", guildId)
-				.where("case_number", "in", caseNumbers)
 				.where("log_channel_id", "=", channelId)
+				.where("log_message_id", "is", null)
 				.execute();
 
 			continue;
 		}
 
-		const postedCases = await database
+		const postedCase = await database
 			.updateTable("cases")
 			.set({ log_channel_id: channelId, log_message_id: messageId })
 			.where("guild_id", "=", guildId)
-			.where("case_number", "in", caseNumbers)
+			.where("case_number", "=", pendingCase.case_number)
 			.returningAll()
-			.execute();
+			.executeTakeFirst();
 
 		// /case edit cannot edit a message that is still being posted.
-		const editedCase = postedCases.find((postedCase) => {
-			const renderedCase = cases.find(({ case_number }) => case_number === postedCase.case_number);
-			return (
-				renderedCase?.reason !== postedCase.reason || renderedCase.post_id !== postedCase.post_id
-			);
-		});
-
-		if (editedCase) {
-			await refreshCaseLogMessage(editedCase);
+		if (
+			postedCase &&
+			(postedCase.reason !== pendingCase.reason || postedCase.post_id !== pendingCase.post_id)
+		) {
+			await refreshCaseLogMessage(postedCase);
 		}
 	}
 }
@@ -354,7 +343,7 @@ function postCases(guildId: Snowflake) {
 		});
 }
 
-export function schedulePosting(guildId: Snowflake, delay: number = POSTING_DELAY) {
+export function schedulePosting(guildId: Snowflake, delay = 0) {
 	if (postingGuildIds.has(guildId)) {
 		repostingGuildIds.add(guildId);
 		return;

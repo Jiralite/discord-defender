@@ -2,13 +2,16 @@ import {
 	type APIAuditLogChange,
 	type APIAuditLogChangeKeyCommunicationDisabledUntil,
 	type APIAuditLogEntry,
-	type APIEmbed,
+	type APIContainerComponent,
+	type APITextDisplayComponent,
 	type APIUser,
 	AuditLogEvent,
+	ComponentType,
 	type Snowflake,
+	ThumbnailSize,
 } from "@discordjs/core";
 import { DiscordSnowflake } from "@sapphire/snowflake";
-import { MAXIMUM_CASE_NUMBER, MAXIMUM_REASON_LENGTH } from "./constants.js";
+import { MAXIMUM_CASE_NUMBER } from "./constants.js";
 
 export enum CaseType {
 	Ban = 0,
@@ -39,18 +42,7 @@ export const CASE_AUDIT_LOG_EVENTS = [
 	AuditLogEvent.AutoModerationUserCommunicationDisabled,
 ] as const satisfies readonly AuditLogEvent[];
 
-export const MAXIMUM_EMBEDS_PER_MESSAGE = 10 as const;
-
-const MAXIMUM_EMBED_LENGTH_PER_MESSAGE = 6_000 as const;
-
 const MAXIMUM_CHOICE_NAME_LENGTH = 100 as const;
-
-/**
- * A legacy tag (37 characters), a space, and a snowflake (20 digits) in brackets.
- */
-const MAXIMUM_MODERATOR_NAME_LENGTH = 60 as const;
-
-const MAXIMUM_SNOWFLAKE = "18446744073709551615" as const;
 
 export interface AuditLogCase {
 	readonly autoModerationRuleName: string | null;
@@ -136,12 +128,20 @@ function inlineCode(text: string) {
 	return text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
 }
 
+export function formatUser(username: string | null, userId: Snowflake) {
+	return `${username === null ? "" : `${inlineCode(username)} `}<@${userId}>`;
+}
+
+function timestamp(date: Date, style: "f" | "R") {
+	return `<t:${Math.floor(date.getTime() / 1_000)}:${style}>`;
+}
+
 export interface CaseModerator {
-	iconURL?: string;
+	avatarURL?: string;
 	name: string;
 }
 
-export interface CaseEmbedOptions {
+interface CaseOptions {
 	autoModerationRuleName: string | null;
 	caseNumber: number;
 	createdAt: Date;
@@ -154,7 +154,7 @@ export interface CaseEmbedOptions {
 	username: string | null;
 }
 
-export function caseEmbed({
+export function caseContainer({
 	autoModerationRuleName,
 	caseNumber,
 	createdAt,
@@ -165,73 +165,51 @@ export function caseEmbed({
 	type,
 	userId,
 	username,
-}: CaseEmbedOptions): APIEmbed {
-	const description = [
-		`User: ${username === null ? "" : `${inlineCode(username)} `}<@${userId}>`,
-		`Type: ${CASE_TYPE_NAMES[type]}`,
-	];
+}: CaseOptions): APIContainerComponent {
+	const details = [`User: ${formatUser(username, userId)}`];
 
 	if (timeoutEndsAt) {
-		description.push(`Ends: <t:${Math.floor(timeoutEndsAt.getTime() / 1_000)}:R>`);
+		details.push(`Ends: ${timestamp(timeoutEndsAt, "R")}`);
 	}
 
 	if (autoModerationRuleName) {
-		description.push(`AutoMod rule: ${autoModerationRuleName}`);
+		details.push(`AutoMod rule: ${autoModerationRuleName}`);
 	}
 
 	if (postId) {
-		description.push(`Post: <#${postId}>`);
+		details.push(`Post: <#${postId}>`);
 	}
 
-	description.push(`Reason: ${reason ?? "_No reason provided._"}`);
+	details.push(`Reason: ${reason ?? "_No reason provided._"}`);
+
+	const heading: APITextDisplayComponent = {
+		content: `### ${CASE_TYPE_NAMES[type]}\nModerator: ${moderator.name}`,
+		type: ComponentType.TextDisplay,
+	};
 
 	return {
-		author:
-			moderator.iconURL === undefined
-				? { name: moderator.name }
-				: { icon_url: moderator.iconURL, name: moderator.name },
-		color: CASE_TYPE_COLOURS[type],
-		description: description.join("\n"),
-		footer: { text: `#${caseNumber}` },
-		timestamp: createdAt.toISOString(),
+		accent_color: CASE_TYPE_COLOURS[type],
+		components: [
+			moderator.avatarURL === undefined
+				? heading
+				: {
+						accessory: {
+							media: { url: moderator.avatarURL },
+							size: ThumbnailSize.Small,
+							type: ComponentType.Thumbnail,
+						},
+						components: [heading],
+						type: ComponentType.Section,
+					},
+			{ type: ComponentType.Separator },
+			{ content: details.join("\n"), type: ComponentType.TextDisplay },
+			{
+				content: `-# #${caseNumber} | ${timestamp(createdAt, "f")} (${timestamp(createdAt, "R")})`,
+				type: ComponentType.TextDisplay,
+			},
+		],
+		type: ComponentType.Container,
 	};
-}
-
-function embedLength({ author, description, fields, footer, title }: APIEmbed) {
-	return (
-		(title?.length ?? 0) +
-		(description?.length ?? 0) +
-		(footer?.text.length ?? 0) +
-		(author?.name.length ?? 0) +
-		(fields ?? []).reduce((length, field) => length + field.name.length + field.value.length, 0)
-	);
-}
-
-export function caseEmbedMaximumLength(options: Omit<CaseEmbedOptions, "moderator">) {
-	return embedLength(
-		caseEmbed({
-			...options,
-			moderator: { name: "x".repeat(MAXIMUM_MODERATOR_NAME_LENGTH) },
-			postId: MAXIMUM_SNOWFLAKE,
-			reason: "x".repeat(MAXIMUM_REASON_LENGTH),
-		}),
-	);
-}
-
-export function embedsPerMessage(lengths: readonly number[]) {
-	let total = 0;
-	let count = 0;
-
-	for (const length of lengths.slice(0, MAXIMUM_EMBEDS_PER_MESSAGE)) {
-		if (count > 0 && total + length > MAXIMUM_EMBED_LENGTH_PER_MESSAGE) {
-			break;
-		}
-
-		total += length;
-		count += 1;
-	}
-
-	return count;
 }
 
 export function parseCaseNumber(input: string) {

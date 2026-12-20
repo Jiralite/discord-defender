@@ -26,6 +26,12 @@ import { getOption, isGuildChatInputCommand } from "../../utility/functions.js";
 import { can } from "../../utility/permissions.js";
 import type { Command } from "../index.js";
 
+const CASE_PERMISSIONS = [
+	{ inChannel: false, name: "View Audit Log", permission: PermissionFlagsBits.ViewAuditLog },
+	{ inChannel: true, name: "View Channel", permission: PermissionFlagsBits.ViewChannel },
+	{ inChannel: true, name: "Send Messages", permission: PermissionFlagsBits.SendMessages },
+] as const satisfies readonly { inChannel: boolean; name: string; permission: bigint }[];
+
 function missingPermissions(guildId: Snowflake, channelId: Snowflake) {
 	const guild = GUILD_CACHE.get(guildId);
 	const currentUserId = getCurrentUserId();
@@ -36,25 +42,14 @@ function missingPermissions(guildId: Snowflake, channelId: Snowflake) {
 		return null;
 	}
 
-	if (!can({ guild, member, permission: PermissionFlagsBits.ViewAuditLog })) {
-		return "I need the View Audit Log permission to record cases.";
-	}
+	const missing = CASE_PERMISSIONS.filter(
+		({ inChannel, permission }) =>
+			!can(inChannel ? { channel, guild, member, permission } : { guild, member, permission }),
+	);
 
-	if (
-		!can({
-			channel,
-			guild,
-			member,
-			permission:
-				PermissionFlagsBits.ViewChannel |
-				PermissionFlagsBits.SendMessages |
-				PermissionFlagsBits.EmbedLinks,
-		})
-	) {
-		return `I need the View Channel, Send Messages, and Embed Links permissions in <#${channelId}>.`;
-	}
-
-	return null;
+	return missing.length === 0
+		? null
+		: `Missing permissions:\n${missing.map(({ name }) => `- \`${name}\``).join("\n")}`;
 }
 
 function caseLogChannelProblem(guildId: Snowflake, channelId: Snowflake) {
