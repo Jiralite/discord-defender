@@ -1,9 +1,4 @@
-import { type APIGuildMember, type APIUser, MessageFlags, type Snowflake } from "@discordjs/core";
-import {
-	calculateUserDefaultAvatarIndex,
-	DiscordAPIError,
-	type ImageURLOptions,
-} from "@discordjs/rest";
+import { MessageFlags, type Snowflake } from "@discordjs/core";
 import { fetchUser } from "../caches/users.js";
 import { type Case, database } from "../database.js";
 import { client } from "../discord.js";
@@ -12,22 +7,22 @@ import {
 	type AuditLogCase,
 	caseContainer,
 	type CaseModerator,
-	formatUser,
 	parseCaseNumber,
-	userTag,
 } from "../utility/cases.js";
+import { AVATAR_DOWNLOAD_SIZE } from "../utility/constants.js";
+import {
+	avatarURL,
+	downloadAvatar,
+	formatUser,
+	isClientError,
+	userTag,
+} from "../utility/functions.js";
 
 const POSTING_RETRY_DELAY = 60_000 as const;
 
 const MAXIMUM_AUTOCOMPLETE_CHOICES = 25 as const;
 
 const AUTOMOD_AVATAR_URL = "https://discord.com/assets/d9bd8932f55dc4ba.gif" as const;
-
-const AVATAR_FILE_NAME = "avatar.webp" as const;
-
-const AVATAR_DOWNLOAD_SIZE = 128 as const;
-
-const AVATAR_DOWNLOAD_TIMEOUT = 5_000 as const;
 
 interface PostingSchedule {
 	readonly dueAt: number;
@@ -168,40 +163,6 @@ export async function updateCase(
 		.executeTakeFirst();
 }
 
-function avatarURL(
-	guildId: Snowflake,
-	user: APIUser,
-	member: APIGuildMember | null,
-	options?: Readonly<ImageURLOptions>,
-) {
-	if (member?.avatar) {
-		return client.rest.cdn.guildMemberAvatar(guildId, user.id, member.avatar, options);
-	}
-
-	return user.avatar
-		? client.rest.cdn.avatar(user.id, user.avatar, options)
-		: client.rest.cdn.defaultAvatar(
-				user.discriminator === "0"
-					? calculateUserDefaultAvatarIndex(user.id)
-					: Number(user.discriminator) % 5,
-			);
-}
-
-async function downloadAvatar(url: string) {
-	try {
-		const response = await fetch(url, { signal: AbortSignal.timeout(AVATAR_DOWNLOAD_TIMEOUT) });
-
-		if (!response.ok) {
-			throw new Error(`HTTP ${response.status}`);
-		}
-
-		return await response.bytes();
-	} catch (error) {
-		pino.warn({ error, url }, "Could not download an avatar.");
-		return null;
-	}
-}
-
 async function fetchMember(guildId: Snowflake, userId: Snowflake) {
 	try {
 		return await client.api.guilds.getMember(guildId, userId);
@@ -270,8 +231,11 @@ export async function renderCase(row: Case) {
 
 async function caseLogMessage(row: Case) {
 	const { avatarDownloadURL, moderator } = await caseModerator(row);
-	const avatar = avatarDownloadURL ? await downloadAvatar(avatarDownloadURL) : null;
-	const files = avatar ? [{ data: avatar, name: AVATAR_FILE_NAME }] : [];
+	const avatar =
+		avatarDownloadURL && row.moderator_id
+			? await downloadAvatar(avatarDownloadURL, row.moderator_id)
+			: null;
+	const files = avatar ? [avatar] : [];
 
 	return {
 		allowed_mentions: {},
@@ -279,7 +243,7 @@ async function caseLogMessage(row: Case) {
 		components: [
 			caseContainerFor(
 				row,
-				avatar ? { ...moderator, avatarURL: `attachment://${AVATAR_FILE_NAME}` } : moderator,
+				avatar ? { ...moderator, avatarURL: `attachment://${avatar.name}` } : moderator,
 			),
 		],
 		files,
@@ -290,10 +254,6 @@ export function caseLogMessageURL({ guild_id, log_channel_id, log_message_id }: 
 	return log_channel_id && log_message_id
 		? `https://discord.com/channels/${guild_id}/${log_channel_id}/${log_message_id}`
 		: null;
-}
-
-function isClientError(error: unknown): error is DiscordAPIError {
-	return error instanceof DiscordAPIError && error.status >= 400 && error.status < 500;
 }
 
 export async function refreshCaseLogMessage({

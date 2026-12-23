@@ -16,8 +16,8 @@ import {
 	CASE_AUDIT_LOG_EVENTS,
 	CaseType,
 	caseFromAuditLogEntry,
-	userTag,
 } from "../utility/cases.js";
+import { enqueue, userTag } from "../utility/functions.js";
 import { createCase, schedulePosting } from "./cases.js";
 import {
 	advanceLastAuditLogEntryId,
@@ -40,21 +40,6 @@ const queues = new Map<Snowflake, Promise<void>>();
 const failures = new Map<Snowflake, number>();
 
 const retryTimeouts = new Map<Snowflake, NodeJS.Timeout>();
-
-function enqueue(
-	guildId: Snowflake,
-	task: () => Promise<void>,
-	handleError: (error: unknown) => void,
-) {
-	const queued = (queues.get(guildId) ?? Promise.resolve()).then(task).catch(handleError);
-	queues.set(guildId, queued);
-
-	void queued.then(() => {
-		if (queues.get(guildId) === queued) {
-			queues.delete(guildId);
-		}
-	});
-}
 
 function cancelRetry(guildId: Snowflake) {
 	clearTimeout(retryTimeouts.get(guildId));
@@ -152,6 +137,7 @@ export function handleAuditLogEntry(entry: GatewayGuildAuditLogEntryCreateDispat
 	const guildId = entry.guild_id;
 
 	enqueue(
+		queues,
 		guildId,
 		async () => {
 			if (!(await getCaseSettings(guildId))?.case_log_channel_id) {
@@ -277,6 +263,7 @@ export function catchUpAuditLog(guildId: Snowflake) {
 	cancelRetry(guildId);
 
 	enqueue(
+		queues,
 		guildId,
 		async () => {
 			await catchUp(guildId);
@@ -292,6 +279,7 @@ export function forgetAuditLog(guildId: Snowflake) {
 	failures.delete(guildId);
 
 	enqueue(
+		queues,
 		guildId,
 		async () => clearLastAuditLogEntryId(guildId),
 		(error) =>

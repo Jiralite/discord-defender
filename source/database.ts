@@ -2,6 +2,7 @@ import { type Generated, Kysely, PostgresDialect, type Selectable } from "kysely
 import { type Migration, Migrator } from "kysely/migration";
 import { Pool } from "pg";
 import createGuildsAndCases from "./migrations/2026-12-19-create-guilds-and-cases.js";
+import addMemberLog from "./migrations/2026-12-23-add-member-log.js";
 import pino from "./pino.js";
 import type { CaseType } from "./utility/cases.js";
 import { DATABASE_URL } from "./utility/configuration.js";
@@ -18,6 +19,9 @@ interface GuildsTable {
 	case_log_channel_id: string | null;
 	case_count: Generated<number>;
 	last_audit_log_entry_id: string | null;
+	member_log: Generated<boolean>;
+	member_log_channel_id: string | null;
+	member_log_hyperlink: string | null;
 }
 
 interface CasesTable {
@@ -49,6 +53,7 @@ export const database = new Kysely<Database>({ dialect: new PostgresDialect({ po
 
 const MIGRATIONS = {
 	"2026-12-19-create-guilds-and-cases": createGuildsAndCases,
+	"2026-12-23-add-member-log": addMemberLog,
 } as const satisfies Readonly<Record<string, Migration>>;
 
 export async function migrateToLatest() {

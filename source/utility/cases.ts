@@ -4,7 +4,6 @@ import {
 	type APIAuditLogEntry,
 	type APIContainerComponent,
 	type APITextDisplayComponent,
-	type APIUser,
 	AuditLogEvent,
 	ComponentType,
 	type Snowflake,
@@ -12,6 +11,7 @@ import {
 } from "@discordjs/core";
 import { DiscordSnowflake } from "@sapphire/snowflake";
 import { MAXIMUM_CASE_NUMBER } from "./constants.js";
+import { formatUser, timestamp } from "./functions.js";
 
 export enum CaseType {
 	Ban = 0,
@@ -118,22 +118,6 @@ export function caseFromAuditLogEntry(entry: APIAuditLogEntry): AuditLogCase | n
 			return null;
 		}
 	}
-}
-
-export function userTag(user: Pick<APIUser, "discriminator" | "username">) {
-	return user.discriminator === "0" ? user.username : `${user.username}#${user.discriminator}`;
-}
-
-function inlineCode(text: string) {
-	return text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``;
-}
-
-export function formatUser(username: string | null, userId: Snowflake) {
-	return `${username === null ? "" : `${inlineCode(username)} `}<@${userId}>`;
-}
-
-function timestamp(date: Date, style: "f" | "R") {
-	return `<t:${Math.floor(date.getTime() / 1_000)}:${style}>`;
 }
 
 export interface CaseModerator {

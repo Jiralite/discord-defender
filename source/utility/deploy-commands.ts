@@ -19,10 +19,12 @@ import {
 	CASE_POST_OPTION_NAME,
 	CASE_REASON_OPTION_NAME,
 	CASE_VIEW_SUBCOMMAND_NAME,
-	CONFIGURATION_ATTACHMENT_SPAM_OPTION_NAME,
-	CONFIGURATION_CASE_LOG_CHANNEL_OPTION_NAME,
-	CONFIGURATION_CASES_OPTION_NAME,
+	CONFIGURATION_ATTACHMENT_SPAM_SUBCOMMAND_NAME,
+	CONFIGURATION_CASES_SUBCOMMAND_NAME,
 	CONFIGURATION_COMMAND_NAME,
+	CONFIGURATION_ENABLED_OPTION_NAME,
+	CONFIGURATION_MEMBER_LOG_SUBCOMMAND_NAME,
+	CONFIGURATION_VIEW_SUBCOMMAND_NAME,
 	MAXIMUM_REASON_LENGTH,
 } from "./constants.js";
 
@@ -93,20 +95,32 @@ const COMMANDS: RESTPutAPIApplicationCommandsJSONBody = [
 		type: ApplicationCommandType.ChatInput,
 		options: [
 			{
-				type: ApplicationCommandOptionType.Boolean,
-				name: CONFIGURATION_ATTACHMENT_SPAM_OPTION_NAME,
-				description: "Whether attachment spam protection should be enabled.",
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CONFIGURATION_VIEW_SUBCOMMAND_NAME,
+				description: "View what is enabled in this server.",
 			},
 			{
-				type: ApplicationCommandOptionType.Boolean,
-				name: CONFIGURATION_CASES_OPTION_NAME,
-				description: "Whether moderation cases should be recorded.",
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CONFIGURATION_ATTACHMENT_SPAM_SUBCOMMAND_NAME,
+				description: "Enable or disable attachment spam protection.",
+				options: [
+					{
+						type: ApplicationCommandOptionType.Boolean,
+						name: CONFIGURATION_ENABLED_OPTION_NAME,
+						description: "Whether attachment spam protection should be enabled.",
+						required: true,
+					},
+				],
 			},
 			{
-				type: ApplicationCommandOptionType.Channel,
-				name: CONFIGURATION_CASE_LOG_CHANNEL_OPTION_NAME,
-				description: "The channel to log cases in. Needed the first time cases are enabled.",
-				channel_types: [ChannelType.GuildText],
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CONFIGURATION_CASES_SUBCOMMAND_NAME,
+				description: "Set up recording moderation cases.",
+			},
+			{
+				type: ApplicationCommandOptionType.Subcommand,
+				name: CONFIGURATION_MEMBER_LOG_SUBCOMMAND_NAME,
+				description: "Set up logging members joining and leaving.",
 			},
 		],
 		default_member_permissions: String(PermissionFlagsBits.ManageGuild),

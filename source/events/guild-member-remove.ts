@@ -1,5 +1,6 @@
 import { GatewayDispatchEvents } from "@discordjs/core";
 import { GUILD_CACHE } from "../caches/guilds.js";
+import { logMember } from "../features/member-log.js";
 import pino from "../pino.js";
 import type { Event } from "./index.js";
 
@@ -16,5 +17,6 @@ export default {
 		}
 
 		guild.members.delete(data.user.id);
+		logMember(data);
 	},
 } satisfies Event<typeof name>;
